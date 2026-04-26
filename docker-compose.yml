@@ -1,0 +1,75 @@
+services:
+    api:
+        build:
+            # full monorepo context is required for pnpm workspaces
+            context: .
+            dockerfile: Dockerfile
+
+        init: true
+        read_only: true
+        restart: unless-stopped
+        container_name: cobalt-api
+
+        # expose API directly so browsers can reach it
+        ports:
+            - 9000:9000/tcp
+
+        environment:
+            API_URL: ${API_URL}
+            CORS_WILDCARD: ${CORS_WILDCARD:-1}
+            CORS_URL: ${CORS_URL:-}
+            COOKIE_PATH: ${COOKIE_PATH:-}
+
+            # see /docs/api-env-variables.md for all available variables
+
+        tmpfs:
+            - /tmp
+
+        # uncomment only if COOKIE_PATH is set in .env
+        # volumes:
+        #     - ./cookies.json:/cookies.json
+
+        networks:
+            - cobalt-net
+
+    web:
+        build:
+            context: .
+            dockerfile: web/Dockerfile
+            args:
+                # WEB_DEFAULT_API is baked into the static build at image build time.
+                # It must be the URL your browser uses to reach the API.
+                WEB_DEFAULT_API: ${WEB_DEFAULT_API}
+
+        init: true
+        restart: unless-stopped
+        container_name: cobalt-web
+
+        ports:
+            - 80:80/tcp
+
+        # Caddy needs writable dirs for its config/data even for plain HTTP
+        volumes:
+            - caddy_data:/data
+            - caddy_config:/config
+
+        depends_on:
+            - api
+
+        networks:
+            - cobalt-net
+
+    # uncomment to enable automatic YouTube poToken/visitor_data generation:
+    # yt-session-generator:
+    #     image: ghcr.io/imputnet/yt-session-generator:webserver
+    #     init: true
+    #     restart: unless-stopped
+    #     container_name: yt-session-generator
+
+volumes:
+    caddy_data:
+    caddy_config:
+
+networks:
+    cobalt-net:
+        driver: bridge
